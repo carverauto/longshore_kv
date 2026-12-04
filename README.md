@@ -1,6 +1,6 @@
-# KeelDB
+# LongStore
 
-KeelDB is a [`longshore`](https://github.com/carverauto/longshore)-native, `io_uring`-first distributed key-value store written in Rust.
+LongStore is a [`longshore`](https://github.com/carverauto/longshore)-native, `io_uring`-first distributed key-value store written in Rust.
 
 ## Design Goals
 
