@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+: "${BUILDBUDDY_API_KEY:?Configure the BUILDBUDDY_API_KEY workflow secret}"
+umask 077
+printf 'build --remote_header=x-buildbuddy-api-key=%s\nbuild --bes_header=x-buildbuddy-api-key=%s\n' \
+  "$BUILDBUDDY_API_KEY" "$BUILDBUDDY_API_KEY" > .bazelrc.remote

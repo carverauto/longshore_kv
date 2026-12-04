@@ -1,0 +1,61 @@
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+
+[workspace]
+resolver = "2"
+
+members = [
+    "crates/keeldb_format",
+    "crates/keeldb_engine",
+    "crates/keeldb_wire",
+    "crates/keeldb",
+]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.89"
+version = "0.1.0"
+license = "Apache-2.0"
+repository = "https://github.com/carverauto/keeldb"
+
+[workspace.dependencies]
+keeldb_format = { path = "crates/keeldb_format" }
+keeldb_engine = { path = "crates/keeldb_engine" }
+keeldb_wire = { path = "crates/keeldb_wire" }
+
+# Pinned to carverauto/longshore main (includes PRs #76, #77, #79) until 0.4.0 publishes.
+longshore_common = { git = "https://github.com/carverauto/longshore.git", rev = "1b8a90bc24e2065dce4e701e5acf1cd9ef3b4d38", default-features = false }
+longshore_crc = { git = "https://github.com/carverauto/longshore.git", rev = "1b8a90bc24e2065dce4e701e5acf1cd9ef3b4d38", default-features = false }
+
+# Verification and property-testing dev-dependencies.
+ephyra = "0.0.1"
+hegel = { package = "hegeltest", version = "0.54" }
+stateright = { git = "https://github.com/marvin-hansen/stateright.git", branch = "master" }
+
+[profile.release]
+overflow-checks = true
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+bare_trait_objects = "forbid"
+deprecated_safe = { level = "warn", priority = -1 }
+unused_must_use = "deny"
+unused_results = "deny"
+missing_docs = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(keeldb_mutant, values("superblock_pick_older_epoch", "wal_skip_prev_checksum"))',
+] }
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+infinite_iter = "deny"
+maybe_infinite_iter = "deny"
+todo = "deny"
+unimplemented = "warn"
+rc_buffer = "deny"
+mutex_atomic = "deny"
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+trivially_copy_pass_by_ref = "deny"

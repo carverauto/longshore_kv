@@ -58,8 +58,18 @@ Every change is checked against these principles. Reject or redesign work that b
   `ultragraphdb`).
 
 ### Testing Strategy
-- Deterministic `SimIo` fault injection: torn WAL writes, power-loss crash recovery, bit flips,
-  S3 503/timeout/partial PUTs, TCP resets, and trace-hash determinism checks
-- `alloc_guard` hot-path verification
-- `stateright` model checking for manifest fencing, checkpoint GC, and WAL recovery with mutants
-- Linux `io_uring` real-kernel parity tests and benchmarks on dedicated NVMe + S3 hardware
+- **Hegel** (`hegeltest`): structured property-based tests for codecs, invariants, and differential
+  checks
+- **Ephyra** (`ephyra`): agentic property-based testing with verified generators (`check_generator`),
+  verified shrinkers (`check_shrinker`), targeted search, and `.ephyra/regressions/` replay
+- **Deterministic `SimIo` fault injection**: torn WAL writes, power-loss crash recovery, bit flips,
+  S3 503/timeout/partial PUTs, TCP resets, dual-replica convergence, and trace-hash determinism
+- **`alloc_guard`**: zero-allocation enforcement on hot paths (`longshore_common::io::alloc_guard`)
+- **`stateright`**: model checking for WAL recovery, manifest S3 fencing, and checkpoint-pinned GC
+  with deliberate mutants (`--cfg keeldb_mutant="..."`)
+- **`cargo-mutants`**: mutation testing configured in `.cargo/mutants.toml`
+- **`loom`**: reserved for any future cross-thread mailbox or atomic hand-off (Stage 1 single-ring
+  shards share no mutable state across threads)
+- **Bazel + BuildBuddy**: hermetic builds and CI via `MODULE.bazel`, `.bazelrc`, and
+  `buildbuddy.yaml`, alongside Cargo and GitHub Actions CI
+- **Real-kernel Linux `io_uring`**: parity tests and benchmarks on dedicated NVMe + S3 hardware

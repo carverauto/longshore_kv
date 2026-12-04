@@ -22,6 +22,17 @@ The system SHALL pass the core engine and wire protocol integration suite on `Si
 - **WHEN** the parity suite executes against `SimIo`, `PosixIo`, and `UringIo`
 - **THEN** every KV, crash recovery, S3 checkpoint, and mTLS test passes with matching results
 
+### Requirement: Property-based testing with Hegel and Ephyra plus mutation testing
+The system SHALL verify codecs, invariants, and state transitions with Hegel (`hegeltest`) and Ephyra (`ephyra`) property suites—including verified generators and shrinkers (`check_generator`, `check_shrinker`)—and SHALL maintain `.cargo/mutants.toml` for `cargo-mutants` mutation testing.
+
+#### Scenario: Ephyra generators and shrinkers pass self-verification
+- **WHEN** `cargo test` runs the Ephyra property suite
+- **THEN** every custom generator passes `check_generator`, every custom shrinker passes `check_shrinker`, and every property passes with reproducible seed reporting
+
+#### Scenario: Hegel property tests pass under overflow checks
+- **WHEN** `cargo test` runs Hegel property suites with `overflow-checks = true`
+- **THEN** round-trip, corruption-detection, and reference-model invariants pass without panic
+
 ### Requirement: Stateright model checking with deliberate mutants
 The system SHALL verify WAL recovery, S3 manifest fencing, and checkpoint-pinned S3 garbage collection with `stateright` models, and SHALL include at least one deliberate mutant per model that causes the model check to fail.
 

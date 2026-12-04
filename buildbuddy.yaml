@@ -1,0 +1,27 @@
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+
+# BuildBuddy workflow setup for KeelDB.
+# No embedded credentials — the workflow runner injects BUILDBUDDY_API_KEY.
+actions:
+  - name: KeelDBChecks
+    self_hosted: true
+    pool: workflows
+    container_image: docker://registry.carverauto.dev/serviceradar/buildbuddy-workflow-runner:v1.0.24.5@sha256:7f64c7cdf563c032ed7c5546eb9e4492cd527df64a615b55788fc518aa8752dd
+    platform_properties:
+      OSFamily: linux
+      Arch: amd64
+      dockerNetwork: bridge
+    resource_requests:
+      memory: 8GB
+      disk: 20GB
+    triggers:
+      push:
+        branches: [main]
+      pull_request:
+        branches: [main]
+    steps:
+      - run: ./scripts/ci-bazelrc
+      - run: bazel test --config=ci //crates/...

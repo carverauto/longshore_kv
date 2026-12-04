@@ -1,0 +1,45 @@
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "keeldb_format",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = ["@crates//:longshore_crc"],
+)
+
+rust_test(
+    name = "props_ephyra",
+    srcs = ["tests/props_ephyra.rs"],
+    edition = "2021",
+    deps = [
+        ":keeldb_format",
+        "@crates//:ephyra",
+    ],
+)
+
+rust_test(
+    name = "props_hegel",
+    srcs = ["tests/props_hegel.rs"],
+    edition = "2021",
+    deps = [
+        ":keeldb_format",
+        "@crates//:hegeltest",
+        "@crates//:longshore_common",
+    ],
+)
+
+rust_test(
+    name = "model",
+    srcs = ["tests/model.rs"],
+    edition = "2021",
+    deps = [
+        ":keeldb_format",
+        "@crates//:stateright",
+    ],
+)

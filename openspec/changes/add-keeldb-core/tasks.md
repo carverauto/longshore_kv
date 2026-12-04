@@ -1,21 +1,25 @@
 # Implementation Tasks: KeelDB Core (Stage 1)
 
-## 1. Workspace and Verification Harness
-- [ ] 1.1 Create root `Cargo.toml` workspace (`keeldb_format`, `keeldb_engine`, `keeldb_wire`,
-      `keeldb`) with strict Rust/Clippy lints matching `longshore`.
-- [ ] 1.2 Add `alloc_guard` test harness and `scripts/check.sh` (`fmt`, `clippy --all-targets -D
-      warnings`, 400-line file-size check, Apache-2.0 header check).
-- [ ] 1.3 Wire `longshore` dependencies (`longshore_common`, `longshore_crc`, `longshore_file`,
-      `longshore_s3`, `longshore_tcp`, `longshore_tls`).
+## 1. Workspace, Build Hygiene, and Verification Harness
+- [x] 1.1 Create root `Cargo.toml` workspace (`keeldb_format`, `keeldb_engine`, `keeldb_wire`,
+      `keeldb`) with strict Rust/Clippy lints (`#![forbid(unsafe_code)]`, `overflow-checks = true`)
+      matching `longshore`, plus `clippy.toml`, `.cargo/config.toml`, `.cargo/mutants.toml`,
+      `.no-mistakes.yaml`, and `makefile`.
+- [x] 1.2 Add Bazel and BuildBuddy configuration (`.bazelversion`, `.bazelrc`,
+      `.bazelrc.remote.example`, `buildbuddy.yaml`, `build/rbe/BUILD.bazel`, `MODULE.bazel`,
+      `BUILD.bazel`, `scripts/ci-bazelrc`) and GitHub Actions CI workflows (`.github/workflows/`).
+- [x] 1.3 Add hygiene and test scripts (`scripts/license-headers.py`, `scripts/check-file-size.py`,
+      `scripts/format.sh`, `scripts/build.sh`, `scripts/test.sh`, `scripts/test-explore.sh`,
+      `scripts/test-mutants.sh`) and wire `longshore`, `hegeltest`, `ephyra`, and `stateright`.
 
 ## 2. Storage Format (`keeldb_format`)
-- [ ] 2.1 Implement sector-aligned WAL frame codec (`header_crc64`, `payload_crc64`, `prev_checksum`
+- [x] 2.1 Implement sector-aligned WAL frame codec (`header_crc64`, `payload_crc64`, `prev_checksum`
       chain, `view`, `lsn`, batched `Command` encoding) with property and corruption tests.
-- [ ] 2.2 Implement immutable SST encoder and decoder (`4 KiB`–`64 KiB` aligned blocks, prefix
+- [x] 2.2 Implement immutable SST encoder and decoder (`4 KiB`–`64 KiB` aligned blocks, prefix
       compression with restart points, per-block CRC-64/NVME, single footer with bloom filter +
       index).
-- [ ] 2.3 Implement immutable Manifest, dual-slot `SUPERBLOCK`, and Checkpoint metadata codecs.
-- [ ] 2.4 Verify zero allocations across all encode/decode hot paths under `alloc_guard`.
+- [x] 2.3 Implement immutable Manifest, dual-slot `SUPERBLOCK`, and Checkpoint metadata codecs.
+- [x] 2.4 Verify zero allocations across all encode/decode hot paths under `alloc_guard`.
 
 ## 3. Storage Engine (`keeldb_engine`)
 - [ ] 3.1 Implement `ShardPlan` and `Limits` budgeting across `Files`, `Store`, and `Net` with typed

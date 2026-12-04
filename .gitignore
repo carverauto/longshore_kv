@@ -1,4 +1,12 @@
 /target/
+/target-bzl/
+.bazelrc.local
+.bazelrc.remote
+user.bazelrc
+.ephyra/coverage/
+.ephyra/runs/
+mutants.out/
+mutants.out.old/
 *.swp
 *.swo
 .DS_Store

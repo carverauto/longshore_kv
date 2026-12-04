@@ -1,0 +1,54 @@
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+
+module(
+    name = "keeldb",
+    version = "0.0.0",
+    repo_name = "keeldb",
+)
+
+bazel_dep(name = "aspect_bazel_lib", version = "2.22.5")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.27")
+bazel_dep(name = "llvm", version = "0.8.26")
+bazel_dep(name = "rules_rs", version = "0.2.1")
+
+llvm = use_extension("@llvm//extensions:llvm.bzl", "llvm")
+llvm.version(llvm_version = "21.1.2")
+use_repo(llvm, "llvm-project")
+register_toolchains("@llvm//toolchain:all")
+
+rules_rs_rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
+use_repo(rules_rs_rules_rust, "rules_rust")
+
+RUST_DEFAULT_VERSION = "1.91.1"
+RUST_EDITION = "2021"
+
+toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
+toolchains.toolchain(
+    edition = RUST_EDITION,
+    version = RUST_DEFAULT_VERSION,
+)
+use_repo(toolchains, "default_rust_toolchains")
+register_toolchains("@default_rust_toolchains//...")
+
+RUST_PLATFORMS = [
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-musl",
+]
+
+crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+crate.from_cargo(
+    name = "crates",
+    allow_git_cli = False,
+    cargo_lock = "//:Cargo.lock",
+    cargo_toml = "//:Cargo.toml",
+    generate_lint_config = True,
+    platform_triples = RUST_PLATFORMS,
+)
+use_repo(crate, "crates")

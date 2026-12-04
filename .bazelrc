@@ -1,0 +1,65 @@
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+
+# KeelDB Bazel defaults. Credentials and machine-local overrides live in
+# gitignored files imported last. Do not override --output_user_root,
+# --output_base, --disk_cache, or --repository_cache here (~/.bazelrc owns them).
+common --enable_bzlmod
+common --experimental_platform_in_output_dir
+common --noannounce_rc
+common --color=yes
+common --ui_event_filters=-INFO
+common --enable_platform_specific_config
+
+build --symlink_prefix=target-bzl/
+build --incompatible_strict_action_env
+build --keep_going
+build --jobs=auto
+build --show_timestamps
+
+# Keep macOS Unix domain socket paths short under TEST_TMPDIR.
+test:macos --test_tmpdir=/tmp/kt
+
+test --test_output=errors
+test --flaky_test_attempts=1
+
+# Report Hegel property counterexamples immediately without timing out in shrink.
+# Override with --test_env=HEGEL_PHASES=explicit,reuse,generate,target,shrink when shrinking.
+test --test_env=HEGEL_PHASES=explicit,reuse,generate,target
+
+# Panic on integer overflow in every build, including release.
+build --@rules_rust//rust/settings:extra_rustc_flag=-Coverflow-checks=on
+
+# Share the root clippy.toml between cargo clippy and Bazel's Clippy aspect.
+build --@rules_rust//rust/settings:clippy.toml=//:clippy.toml
+
+# Shared BuildBuddy cache + build events (credentials live in gitignored .bazelrc.remote).
+build:cache_only --remote_cache=grpcs://cache-proxy.carverauto.dev:443
+build:cache_only --remote_bytestream_uri_prefix=carverauto.buildbuddy.io
+build:cache_only --bes_backend=grpcs://carverauto.buildbuddy.io
+build:cache_only --bes_results_url=https://carverauto.buildbuddy.io/invocation/
+build:cache_only --remote_cache_compression
+
+# Workstation remote execution on BuildBuddy RBE.
+build:remote --config=cache_only
+build:remote --remote_executor=grpcs://carverauto.buildbuddy.io
+build:remote --host_platform=//build/rbe:platform
+build:remote --platforms=//build/rbe:platform
+build:remote --extra_execution_platforms=//build/rbe:platform
+build:remote --remote_download_minimal
+build:remote --remote_timeout=15m
+build:remote --jobs=50
+build:remote --compilation_mode=opt
+build:remote --cpu=k8
+
+# CI / BuildBuddy workflows.
+build:ci --config=remote
+build:ci --build_metadata=REPO_URL=https://github.com/carverauto/keeldb
+build:ci --build_metadata=ROLE=CI
+
+# Optional local overrides, then credentials. Keep .bazelrc.remote last.
+try-import %workspace%/.bazelrc.local
+try-import %workspace%/user.bazelrc
+try-import %workspace%/.bazelrc.remote
