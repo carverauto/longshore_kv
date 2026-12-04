@@ -11,6 +11,10 @@ The system SHALL run `ShardEngine` and `keeldb_wire` end-to-end on `longshore_co
 - **WHEN** the simulator injects repeated crashes across WAL writes, memtable flushes, compactions, and S3 checkpoint commits
 - **THEN** every acknowledged write survives recovery and no unacknowledged partial batch appears
 
+#### Scenario: Dual-replica deterministic convergence
+- **WHEN** the simulator feeds the same committed log to two independent `ShardEngine` instances under divergent NVMe eviction and S3 fault schedules and installs a checkpoint from one onto a third cold instance
+- **THEN** all three instances agree bit-for-bit on SST checksums, manifest epochs, `state_digest`, and all subsequent `Get` and `Scan` results
+
 ### Requirement: Backend parity across SimIo, PosixIo, and UringIo
 The system SHALL pass the core engine and wire protocol integration suite on `SimIo`, `PosixIo` (macOS and Linux), and `UringIo` (Linux 6.1+) with identical observable outcomes.
 

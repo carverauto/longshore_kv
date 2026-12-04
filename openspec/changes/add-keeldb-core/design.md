@@ -83,42 +83,77 @@ any hot-path code allocates.
 
 #### Manifest and S3 Checkpoints
 - Each manifest version is an immutable record (`manifest/<epoch:020>.kman`) listing:
-  - `epoch` (`u64`), `durable_lsn` (`u64`), `view` (`u64`), `s3_prefix_fence` (`u64`),
-  - Ordered list of L0 SSTs and size-tiered sorted runs (with tier location: `NvmeOnly`,
-    `NvmeAndS3`, or `S3Only`),
-  - Active pinned checkpoint IDs.
+  - `epoch` (`u64`), `checkpoint_op` (`u64`, monotonic committed log index), `checkpoint_view`
+    (`u64`), `state_digest` (`[u8; 32]` rolling digest over committed ops and manifest SSTs),
+  - Ordered list of L0 SSTs and size-tiered sorted runs with deterministic `sst_id` and
+    `content_crc64` (NO random UUIDs—two replicas applying the same log emit identical SST IDs and
+    bytes),
+  - Active pinned checkpoint IDs and an opaque reserved `consensus_meta` slot (for Stage 2 VSR
+    client-session deduplication tables and view/configuration state).
+- **Allocated vs. held separation**: Which SSTs *exist* at `checkpoint_op` is a pure function of
+  the committed log and is identical across every replica. Which SSTs a node *holds locally on
+  NVMe* versus fetching from S3 is strictly local state that never enters the log or alters any
+  manifest SST set.
 - Local manifest commits write a full aligned manifest file and atomically update the dual-slot
   `SUPERBLOCK` (`slot A` / `slot B`, alternating with monotonic epoch and CRC-64/NVME) via
   `O_DIRECT` + `fdatasync`.
 - S3 checkpoint publication uploads any un-uploaded SSTs first, then commits `manifest/<epoch>.kman`
-  using S3 `If-None-Match: *` conditional PUT. If another writer fenced the epoch, publication
-  aborts cleanly with a typed fence error.
+  using S3 `If-None-Match: *` conditional PUT. Because SST bytes and checksums are deterministic,
+  uploads are naturally idempotent across replicas.
 - Garbage collection deletes S3 SSTs not referenced by the latest manifest or any pinned checkpoint in
   batches via `Store::erase_many_with`.
 
 ### 4. Storage Engine State Machine (`keeldb_engine`)
 - **Deterministic Apply Seam**:
   - Every mutation enters as a `Command` (`Put`, `Delete`, `WriteBatch`, `Cas`).
-  - `StateMachine::apply(lsn, view, cmd)` is pure and deterministic: it mutates the active memtable
-    and returns a fixed-size `ApplyOutcome` (including CAS matched/mismatched status and updated
-    `lsn`).
-  - In Stage 1, `LocalWalDriver` assigns monotonic `lsn`, group-commits to `Files`, and calls
-    `StateMachine::apply` upon `fdatasync` completion.
-  - In Stage 2, the shared VSR replica assigns `(view, op)` as `(view, lsn)`, replicates via quorum
-    `Prepare`/`PrepareOk` over `longshore_tcp::Net`, and invokes the exact same `StateMachine::apply`.
-- **Snapshot Reads and Scans**:
-  - Point `Get(key, read_lsn)` checks active memtable, immutable memtable, L0 SSTs newest-first,
+  - `StateMachine::apply(op, view, timestamp_ns, cmd)` is pure and deterministic: it NEVER reads
+    wall-clock time (`SystemTime`) or ambient randomness, mutates the active memtable, updates the
+    rolling `state_digest`, and returns a fixed-size `ApplyOutcome` (including CAS
+    matched/mismatched status and updated `op` version stamp).
+  - In Stage 1, `LocalWalDriver` assigns monotonic `op`, stamps `view = 0`, group-commits to
+    `Files`, and calls `StateMachine::apply` upon `fdatasync` completion.
+  - In Stage 2, the imported shared VSR crate (shared with `ultragraphdb`) owns the replicated WAL
+    and `Prepare`/`PrepareOk`/`Commit` protocol over `longshore_tcp::Net` on the **same**
+    `longshore` ring (`Limits`), and drives the exact same `StateMachine` trait.
+- **Exact Checkpoint Cutoffs**:
+  - Checkpoints trigger at deterministic op boundaries (`checkpoint_op`), never wall-clock timers.
+  - Every SST flushed or compacted for `checkpoint_op` includes all ops `<= checkpoint_op` and
+    strictly excludes any op `> checkpoint_op`, so a lagging VSR replica can install a checkpoint
+    from S3 or a peer and resume log replay cleanly at `checkpoint_op + 1`.
+- **Snapshot Reads and Read-Barrier Seam**:
+  - Point `Get(key, read_op)` checks active memtable, immutable memtable, L0 SSTs newest-first,
     then sorted runs newest-first (filtering with cached bloom filters before any disk/S3 read).
-  - `Scan(start, end, limit, read_lsn)` runs a fixed-capacity k-way merge iterator over the active
+  - `Scan(start, end, limit, read_op)` runs a fixed-capacity k-way merge iterator over the active
     sources with bounded memory and explicit continuation cursor.
-- **Size-Tiered Compaction**:
-  - Compactor is a pure state machine that selects overlapping L0 files or size-tiered sorted runs
-    within configured fanout/byte bounds and steps merges incrementally across event-loop ticks so
-    compaction never starves client tail latency.
+  - Linearizable read authorization sits behind a `ReadBarrier` hook (Stage 1: immediate local
+    approval; Stage 2: VSR primary lease / quorum commit barrier) without changing read execution.
+- **Deterministic Size-Tiered Compaction**:
+  - Compactor is a pure state machine triggered solely by deterministic log/memtable/run byte
+    counts (never wall-clock time or S3 upload timing). It steps merges incrementally in bounded
+    work quanta across event-loop ticks so compaction never starves client tail latency.
   - Configurable NVMe retention budget evicts cold SST local copies once confirmed durable in S3,
-    leaving them `S3Only` in the manifest.
+    updating only local presence tracking without modifying the deterministic manifest.
 
-### 5. Binary Wire Protocol (`keeldb_wire`)
+### 5. VSR-Ready Architecture Contract (Stage 2 Integration)
+Stage 1 builds no consensus protocol, but enforces six invariants so Stage 2 imports the shared VSR
+crate directly without rewriting storage:
+1. **No ambient nondeterminism**: `keeldb_engine` forbids `SystemTime`, `Instant` on state
+   transitions, random UUIDs, and `HashMap` iteration order (fixed/ordered structures only).
+2. **Byte-for-byte replica determinism**: Two `ShardEngine` instances fed the same `(op, view,
+   timestamp_ns, command)` sequence under completely different NVMe eviction and S3 upload schedules
+   produce identical SST bytes, SST IDs, manifests, and `state_digest`.
+3. **Exact checkpoint install/export**: `StateMachine::export_checkpoint` and
+   `StateMachine::install_checkpoint(manifest, consensus_meta)` support full VSR state sync from S3
+   or peer SSTs by `(sst_id, content_crc64)`.
+4. **Consensus metadata piggybacking**: Every checkpoint atomically persists an opaque
+   `consensus_meta` payload alongside the manifest (for VSR client-session dedup tables and cluster
+   config).
+5. **Single-ring `Limits` composition**: `ShardEngine` exposes its `Limits` demand and `TokenRange`
+   dispatcher so the VSR crate shares the exact same `longshore` ring and thread—zero channels or
+   locks between consensus and storage.
+6. **Safe Rust (`#![forbid(unsafe_code)]`)**: All `unsafe` `io_uring`/SIMD stays inside `longshore`.
+
+### 6. Binary Wire Protocol (`keeldb_wire`)
 - Length-prefixed little-endian binary frames over `longshore_tcp::Net`:
   - `24`-byte header: `magic` (`u16`), `version` (`u8`), `op` (`u8`), `flags` (`u16`), `reserved`
     (`u16`), `request_id` (`u64`), `body_len` (`u32`), `header_crc32c` (`u32`).

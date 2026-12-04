@@ -27,7 +27,7 @@ The system SHALL store sorted key-value entries in immutable SST files with `4 K
 - **THEN** the engine reads the footer/index/bloom tail in one range GET and reads at most one data block range GET if the bloom filter matches
 
 ### Requirement: Dual-slot superblock and S3-fenced manifest
-The system SHALL persist local manifest pointers in an alternating dual-slot `SUPERBLOCK` (`slot A` and `slot B`, each carrying a monotonic `epoch`, manifest ID, and CRC-64/NVME) and SHALL publish immutable S3 manifests (`manifest/<epoch>.kman`) using conditional `If-None-Match: *` PUTs.
+The system SHALL persist local manifest pointers in an alternating dual-slot `SUPERBLOCK` (`slot A` and `slot B`, each carrying a monotonic `epoch`, manifest ID, and CRC-64/NVME) and SHALL encode immutable manifests (`manifest/<epoch>.kman`) with `checkpoint_op`, `checkpoint_view`, `state_digest`, deterministic SST IDs and content checksums (no random UUIDs), pinned checkpoint IDs, and an opaque `consensus_meta` slot published to S3 via `If-None-Match: *`.
 
 #### Scenario: Torn superblock write falls back to prior slot
 - **WHEN** a crash corrupts the newer `SUPERBLOCK` slot during a manifest commit
@@ -36,3 +36,7 @@ The system SHALL persist local manifest pointers in an alternating dual-slot `SU
 #### Scenario: Conflicting S3 writer fenced
 - **WHEN** two writers attempt to publish the same manifest epoch to S3
 - **THEN** the second writer receives a conditional-PUT precondition failure and aborts publication without overwriting the committed manifest
+
+#### Scenario: Consensus metadata round-trips atomically with checkpoint
+- **WHEN** a checkpoint manifest stores an opaque `consensus_meta` byte slice alongside `checkpoint_op` and `state_digest`
+- **THEN** decoding the manifest returns the exact `consensus_meta`, `checkpoint_op`, `checkpoint_view`, and `state_digest` protected by the manifest checksum

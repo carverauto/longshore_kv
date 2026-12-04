@@ -30,11 +30,15 @@ Every change is checked against these principles. Reject or redesign work that b
    `longshore`'s registered buffer pools whenever possible.
 4. **Sans-I/O state machines**: Storage, wire protocol, and consensus code perform no syscalls.
    They emit operations against `Io` so the same code runs on `UringIo`, `PosixIo`, and `SimIo`.
-5. **Deterministic consensus seam**: Keep command ordering and durability behind a deterministic
-   replicated-log interface so single-node WAL (Stage 1) and shared VSR consensus (Stage 2, shared
-   with `ultragraphdb`) drive the exact same storage state machine.
+5. **VSR-ready from day one**: Keep command ordering, read authorization, and WAL durability behind
+   a deterministic `ReplicaLog` / `StateMachine` boundary. Flushing, compaction, SST IDs, and
+   checkpoint contents are pure functions of the committed log—never wall-clock time, random UUIDs,
+   or S3 upload timing—so Stage 2 VSR replicas (sharing a VSR crate with `ultragraphdb`) converge
+   byte-for-byte at every checkpoint.
 6. **Verify before optimizing**: Every new invariant ships with a simulator fault test, model check,
    or benchmark before we tune hot paths.
+7. **Safe Rust above `longshore`**: All `unsafe` `io_uring` and SIMD code stays in `longshore`.
+   KeelDB crates forbid `unsafe_code`.
 
 ### Code Style
 - `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D warnings`

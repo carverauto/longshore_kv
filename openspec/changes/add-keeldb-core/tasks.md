@@ -20,17 +20,20 @@
 ## 3. Storage Engine (`keeldb_engine`)
 - [ ] 3.1 Implement `ShardPlan` and `Limits` budgeting across `Files`, `Store`, and `Net` with typed
       overflow errors.
-- [ ] 3.2 Implement fixed-capacity arena memtable (active + immutable slots) and deterministic
-      `StateMachine::apply` seam (`Put`, `Delete`, `WriteBatch`, `Cas`).
+- [ ] 3.2 Implement fixed-capacity arena memtable (active + immutable slots) and VSR-ready
+      `StateMachine` trait (`apply(op, view, timestamp_ns, cmd)`, rolling `state_digest`,
+      `export_checkpoint`, `install_checkpoint`, `consensus_meta`, `ReadBarrier`).
 - [ ] 3.3 Implement preallocated `O_DIRECT` WAL driver with group commit (`Io::submit_chain` write +
       `fdatasync`), segment recycling, and crash recovery.
 - [ ] 3.4 Implement registered-pool aligned block cache with generation-stamped hold counts and
       CLOCK eviction.
-- [ ] 3.5 Implement local NVMe L0 flush, snapshot-consistent `Get`, and bounded k-way `Scan`.
-- [ ] 3.6 Implement paced size-tiered compaction state machine and local dual-slot `SUPERBLOCK`
-      manifest commits.
+- [ ] 3.5 Implement deterministic local NVMe L0 flush (exact `checkpoint_op` cutoffs, deterministic
+      `sst_id` + `content_crc64`), snapshot-consistent `Get`, and bounded k-way `Scan`.
+- [ ] 3.6 Implement paced deterministic size-tiered compaction state machine (no wall-clock triggers)
+      and local dual-slot `SUPERBLOCK` manifest commits.
 - [ ] 3.7 Implement S3 cold-tier SST offload, `If-None-Match` fenced checkpoint publication, cold S3
-      range-GET reads into cache chunks, NVMe eviction of S3-backed runs, and `erase_many_with` GC.
+      range-GET reads into cache chunks, local-only NVMe presence tracking/eviction, and
+      `erase_many_with` GC.
 
 ## 4. Wire Protocol and Server (`keeldb_wire`, `keeldb`)
 - [ ] 4.1 Implement zero-copy framed binary codec (`Get`, `Put`, `Delete`, `Batch`, `Cas`, `Scan`,
@@ -42,8 +45,9 @@
 
 ## 5. Verification, Model Checking, and Benchmarks
 - [ ] 5.1 Build `SimIo` deterministic fault-injection suite: crash at every WAL/flush/manifest
-      boundary, torn writes, bit flips, S3 503/timeout/fence conflicts, TCP resets, and trace-hash
-      determinism assertions.
+      boundary, torn writes, bit flips, S3 503/timeout/fence conflicts, TCP resets, dual-replica
+      byte-for-byte convergence + `install_checkpoint` state-sync test, and trace-hash determinism
+      assertions.
 - [ ] 5.2 Add `stateright` models for WAL recovery, manifest S3 fencing, and checkpoint-pinned GC,
       plus at least one deliberate mutant per model that fails the check.
 - [ ] 5.3 Run full parity suite across `SimIo`, `PosixIo` (macOS), and `UringIo` (Linux 6.1+ on

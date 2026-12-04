@@ -44,6 +44,21 @@ The system SHALL serve snapshot-consistent point `Get` and bounded `Scan` operat
 - **WHEN** a client submits a key or value exceeding the configured maximum key or inline value size
 - **THEN** the engine rejects the request with a typed `TooLarge` error without allocating
 
+### Requirement: VSR-ready deterministic storage, checkpoints, and read-barrier seam
+The system SHALL make all state-machine transitions, memtable flushes, compaction triggers, SST IDs, and checkpoint manifests pure deterministic functions of `(op, view, timestamp_ns, command)`—independent of wall-clock time, ambient randomness, and S3 upload or local NVMe eviction timing—and SHALL expose `export_checkpoint`, `install_checkpoint`, and a `ReadBarrier` hook with exact `checkpoint_op` cutoffs so Stage 2 VSR plugs in without altering storage internals.
+
+#### Scenario: Identical replicas under divergent S3 and NVMe schedules
+- **WHEN** two independent `ShardEngine` instances apply the same committed command sequence while using different local NVMe eviction limits and S3 upload delays
+- **THEN** both instances produce byte-for-byte identical SST files, deterministic SST IDs, manifest records, and `state_digest` at every checkpoint
+
+#### Scenario: Exact checkpoint cutoff excludes newer operations
+- **WHEN** a checkpoint closes at `checkpoint_op` while operations with `op > checkpoint_op` arrive
+- **THEN** the checkpoint's SSTs contain every operation with `op <= checkpoint_op` and zero operations with `op > checkpoint_op`, allowing a lagging replica to install the checkpoint and resume replay at `checkpoint_op + 1`
+
+#### Scenario: Safe Rust above longshore
+- **WHEN** the KeelDB workspace compiles
+- **THEN** every KeelDB crate enforces `#![forbid(unsafe_code)]`, delegating all raw `io_uring` and SIMD `unsafe` code to `longshore`
+
 ### Requirement: S3 cold tiering, checkpoints, and bulk garbage collection
 The system SHALL upload eligible sorted runs to S3 via `longshore_s3::Store`, publish fenced checkpoints, evict local NVMe copies only after S3 manifest durability, and delete unreferenced S3 objects in batches via `erase_many_with`.
 
